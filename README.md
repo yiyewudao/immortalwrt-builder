@@ -7,8 +7,8 @@
 1. 打开仓库的 **Actions** → **构建 ImmortalWrt x86-64 固件** → **Run workflow**
 2. 按需选择:
    - ImmortalWrt 版本 (默认 latest = 自动用官方最新版, 也可指定如 25.12.2 / 25.12.1 / 25.12.0)
-   - 固件大小 1G / 2G / 3G / 4G (Docker 需要留空间, 建议 2G 起)
-   - 默认后台 IP (默认 192.168.50.2)
+   - 固件大小 1G / 2G / 3G / 4G / 6G / 8G / 10G / 16G (默认 6G; Docker 需要留空间, 建议 2G 起)
+   - 默认后台 IP (默认 192.168.50.2), 浮动 IP (默认 192.168.50.3/24, floatip)
    - 插件开关: Nikki / OpenClash / PassWall / PassWall2 / Lucky / 应用商店 / Docker / QuickFile / TG 打卡依赖
    - 额外软件包 (可选, 空格分隔)
 3. 等待约 10~30 分钟, 到 **Releases** 下载 `*-squashfs-combined-efi.img.gz`
@@ -18,7 +18,7 @@
 
 每天 11:00 (北京时间) 自动检查官方 ImageBuilder 是否有新版本:
 - 有新版 (含大版本, 如 25.12.x → 26.x) 自动触发构建, 固件进 Releases
-- 自动构建用默认配置: 2G / 插件全开 / 后台 192.168.50.2
+- 自动构建用默认配置: 6G / 插件全开 / 后台 192.168.50.2 + 浮动 192.168.50.3
 - 构建成功后自动更新版本记录, 下次只追踪更新的
 
 注意: GitHub 会在仓库 60 天无活动时停掉定时任务, 到时手动点一次"检查 ImmortalWrt 新版本"即可恢复。
@@ -33,14 +33,15 @@ LuCI → **系统 → 备份/升级** → 上传新构建的固件 → 勾选 **
 
 ## 预装内容
 
-- Argon 主题 (中文)、TTYD 终端、磁盘管理、软件包管理(中文)
+- Argon 主题 (中文)、TTYD 终端、磁盘管理、软件包管理(中文)、浮动 IP (floatip)
 - Nikki (Mihomo 透明代理, 中文界面)
-- OpenClash (构建时自动打入最新 Meta 内核 + GeoIP/GeoSite)
+- OpenClash (构建时自动打入 MetaCubeX 官方正式版内核 + GeoIP/GeoSite; 预置旁路由 fake-ip-tun 模式)
 - PassWall / PassWall2 (中文界面, 自带 xray/sing-box 内核)
 - Lucky (动态域名 / 反向代理, 中文界面)
 - 应用商店 luci-app-store
-- Docker (dockerman 中文界面, 构建时自动配好防火墙: LAN 可访问容器、容器可上网)
-- QuickFile (文件管理)
+- Docker (dockerman 中文界面 + docker-compose, 首次开机自动配好防火墙: LAN 可访问容器)
+- FileBrowser (文件管理)
+- AdGuard Home (去广告 DNS, 53 端口重定向 + 上游指向 OpenClash DNS)
 
 > 代理类插件 (Nikki / OpenClash / PassWall / PassWall2) 装多个没问题, 实际使用时只启用一个做透明代理即可。
 - IPv6: 官方底包自带, 开机即用 (未做任何精简)

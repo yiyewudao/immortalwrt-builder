@@ -5,7 +5,8 @@
 # ---- 基础 (每次都带) ----
 PACKAGES="curl"
 PACKAGES="$PACKAGES luci-theme-argon luci-app-argon-config luci-i18n-argon-config-zh-cn"
-PACKAGES="$PACKAGES luci-i18n-firewall-zh-cn luci-i18n-ttyd-zh-cn luci-i18n-diskman-zh-cn"
+PACKAGES="$PACKAGES luci-i18n-firewall-zh-cn luci-i18n-ttyd-zh-cn luci-app-diskman luci-i18n-diskman-zh-cn"
+PACKAGES="$PACKAGES luci-app-floatip"  # 浮动 IP (旁路由 .3 对外服务地址)
 PACKAGES="$PACKAGES luci-i18n-package-manager-zh-cn"
 # 去掉官方"值守式系统升级"(attendedsysupgrade)：它是给官方固件用的，
 # 会去官方构建服务器打镜像；本仓库用自建的"固件在线更新"，留着只会误导
@@ -32,7 +33,7 @@ if [ "$ENABLE_LUCKY" = "true" ]; then
 fi
 
 if [ "$ENABLE_PASSWALL" = "true" ]; then
-  PACKAGES="$PACKAGES geoview xray-core sing-box hysteria luci-i18n-passwall-zh-cn"
+  PACKAGES="$PACKAGES geoview xray-core sing-box hysteria luci-app-passwall luci-i18n-passwall-zh-cn"
 fi
 
 if [ "$ENABLE_PASSWALL2" = "true" ]; then
@@ -48,7 +49,7 @@ if [ "$ENABLE_STORE" = "true" ]; then
 fi
 
 if [ "$ENABLE_DOCKER" = "true" ]; then
-  PACKAGES="$PACKAGES luci-i18n-dockerman-zh-cn"
+  PACKAGES="$PACKAGES luci-app-dockerman luci-i18n-dockerman-zh-cn docker docker-compose dockerd"
 fi
 
 # ---- 用户额外指定的包 ----

@@ -1,6 +1,6 @@
 #!/bin/sh
 # 生成 files/etc/uci-defaults/99-custom (固件首次开机时执行一次)
-# 环境变量: LAN_IP, LAN_GATEWAY, ENABLE_DOCKER, ROUTER_MODE (bypass/main), ENABLE_ADGUARDHOME, ENABLE_TGCHECKIN, ENABLE_NIKKI
+# 环境变量: LAN_IP, LAN_GATEWAY, FLOAT_IP, ENABLE_DOCKER, ROUTER_MODE (bypass/main), ENABLE_ADGUARDHOME, ENABLE_TGCHECKIN, ENABLE_NIKKI
 OUT="files/etc/uci-defaults/99-custom"
 mkdir -p files/etc/uci-defaults
 
@@ -8,7 +8,7 @@ cat > "$OUT" << EOF
 #!/bin/sh
 # ---- 首次开机: 后台IP / 网关 / 主机名 / 时区 ----
 uci set network.lan.proto='static'
-uci set network.lan.ipaddr='${LAN_IP:-192.168.50.4}'
+uci set network.lan.ipaddr='${LAN_IP:-192.168.50.2}'
 uci set network.lan.netmask='255.255.255.0'
 uci set network.lan.gateway='${LAN_GATEWAY:-192.168.50.1}'
 uci set network.lan.dns='223.5.5.5'
@@ -24,14 +24,13 @@ uci delete ttyd.@ttyd[0].interface 2>/dev/null
 uci commit ttyd 2>/dev/null || true
 EOF
 
-# ---- 旁路由模式: 关闭 LAN 口 DHCPv4 服务 (由主路由分配, 防冲突) ----
+# ---- 旁路由模式: 关闭 LAN 口 DHCPv4 服务 (由主路由分配, 防冲突; dhcpv6/RA 保持开) ----
 if [ "${ROUTER_MODE:-bypass}" = "bypass" ]; then
 cat >> "$OUT" << 'EOF'
 
-# ---- 旁路由模式: DHCPv4/DHCPv6/RA 服务已关闭 (主路由负责分配) ----
+# ---- 旁路由模式: DHCPv4 服务关闭 (主路由负责分配; dhcpv6/RA 保持默认开) ----
 uci set dhcp.lan.ignore='1'
-uci set dhcp.lan.dhcpv6='disabled'
-uci set dhcp.lan.ra='disabled'
+uci set dhcp.lan.dhcpv4='disabled'
 uci commit dhcp
 
 # ---- 旁路由模式: IPv6 自动获取 (DHCPv6 客户端, 挂在 lan 上) ----
@@ -45,34 +44,53 @@ uci commit network
 EOF
 fi
 
+# ---- 防火墙预置 (与 50.2 现行一致) ----
+# FullCone NAT 开 / NAT6 关 / 流量卸载无 / 丢弃无效包关 (后三项为默认关, 不写即是关;
+# 旁路由路径不对称, 丢弃无效包开了会误杀断流, 切勿打开)
+cat >> "$OUT" << 'EOF'
+
+# ---- 防火墙: FullCone + 默认拒绝入站/转发 ----
+uci set firewall.@defaults[0].input='REJECT'
+uci set firewall.@defaults[0].output='ACCEPT'
+uci set firewall.@defaults[0].forward='REJECT'
+uci set firewall.@defaults[0].fullcone='1'
+uci set firewall.@defaults[0].synflood_protect='1'
+uci commit firewall
+EOF
+
 if [ "$ENABLE_DOCKER" = "true" ]; then
 cat >> "$OUT" << 'EOF'
 
 # ---- Docker 防火墙 ----
-# 注意: ImmortalWrt 25.12 的 fw4 渲染 docker zone 的 device='docker0' 会报
-# "The rendered ruleset contains errors" 导致整个防火墙无法重启，进而
-# OpenClash 的 nftables 规则加不上去 (50.2 实测)。旁路由场景下 Docker 非必需，
-# 故默认不创建 docker zone。如需 Docker，自行在 LuCI 防火墙里手动添加。
-# (原配置已注释掉，保留备查)
-# uci add firewall zone > /dev/null
-# uci set firewall.@zone[-1].name='docker'
-# uci set firewall.@zone[-1].input='ACCEPT'
-# uci set firewall.@zone[-1].output='ACCEPT'
-# uci set firewall.@zone[-1].forward='ACCEPT'
-# uci set firewall.@zone[-1].device='docker0'
-# uci set firewall.@zone[-1].masq='1'
-# uci set firewall.@zone[-1].mtu_fix='1'
-# uci add firewall forwarding > /dev/null
-# uci set firewall.@forwarding[-1].src='lan'
-# uci set firewall.@forwarding[-1].dest='docker'
-# uci add firewall forwarding > /dev/null
-# uci set firewall.@forwarding[-1].src='docker'
-# uci set firewall.@forwarding[-1].dest='lan'
-# uci add firewall forwarding > /dev/null
-# uci set firewall.@forwarding[-1].src='docker'
-# uci set firewall.@forwarding[-1].dest='wan'
-# uci commit firewall
-# /etc/init.d/firewall reload > /dev/null 2>&1 || true
+# 注意: zone 必须用 network='docker' (指向 network.docker 接口); 写 device='docker0'
+# 会让 ImmortalWrt 25.12 的 fw4 渲染报错, 整个防火墙起不来 (50.2 实测)。
+# network.docker 接口由 dockerd 首次启动时自动创建, zone 先建好不影响。
+if ! uci show firewall | grep -q "name='docker'"; then
+  uci add firewall zone > /dev/null
+  uci set firewall.@zone[-1].name='docker'
+  uci set firewall.@zone[-1].network='docker'
+  uci set firewall.@zone[-1].input='ACCEPT'
+  uci set firewall.@zone[-1].output='ACCEPT'
+  uci set firewall.@zone[-1].forward='ACCEPT'
+  uci add firewall forwarding > /dev/null
+  uci set firewall.@forwarding[-1].src='lan'
+  uci set firewall.@forwarding[-1].dest='docker'
+  uci commit firewall
+fi
+EOF
+fi
+
+# ---- 浮动 IP (floatip): 旁路由对外服务地址, 与 50.2 现行一致 ----
+if [ -n "$FLOAT_IP" ]; then
+cat >> "$OUT" << EOF
+
+# ---- 浮动 IP (floatip): ${FLOAT_IP} ----
+uci set floatip.main='floatip'
+uci set floatip.main.enabled='1'
+uci set floatip.main.role='main'
+uci set floatip.main.set_ip='${FLOAT_IP}'
+uci commit floatip
+/etc/init.d/floatip enable 2>/dev/null || true
 EOF
 fi
 
@@ -168,6 +186,20 @@ uci delete dhcp.@dnsmasq[0].address 2>/dev/null
 uci add_list dhcp.@dnsmasq[0].address='/router.local/router.lan/${LAN_GATEWAY:-192.168.50.1}'
 uci commit dhcp
 EOF
+
+# dnsmasq 本地解析上游指 OpenClash DNS, 缓存关 (AdGuardHome/OpenClash 已做缓存)
+if [ "$ENABLE_OPENCLASH" = "true" ]; then
+cat >> "$OUT" << 'EOF'
+uci set dhcp.@dnsmasq[0].noresolv='1'
+uci delete dhcp.@dnsmasq[0].server 2>/dev/null
+uci add_list dhcp.@dnsmasq[0].server='127.0.0.1#7874'
+uci set dhcp.@dnsmasq[0].cachesize='0'
+uci set dhcp.@dnsmasq[0].min_cache_ttl='3600'
+uci set dhcp.@dnsmasq[0].use_stale_cache='3600'
+uci set dhcp.@dnsmasq[0].filter_aaaa='0'
+uci commit dhcp
+EOF
+fi
 
 # ---- Nikki 旁路由模式预置 (不启用, 备用) ----
 # 如安装了 luci-app-nikki, 按旁路由优化配置但保持关闭 (OpenClash 为主用)

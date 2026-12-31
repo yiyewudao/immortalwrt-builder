@@ -1,3 +1,4 @@
+# 2026-12-31 对齐 50.2 现行模式: DNS 改 fake-ip (198.18.0.1/16), ipv6 关闭
 # ================================================================
 # GSXL5 优化版修改说明 (2026-10-02) —— 原文件未动,改动处均有【改动N】备注
 # 改动1: 中转前置 dialer-proxy 由「全部新加坡-智选」(url-test) 改为「新加坡-故转」(fallback)
@@ -57,7 +58,7 @@ tproxy-port: 7895
 
 allow-lan: true
 bind-address: "*"
-ipv6: true
+ipv6: false
 mode: rule
 log-level: error
 unified-delay: true
@@ -118,8 +119,8 @@ tun:
 dns:
   enable: true
   listen: 0.0.0.0:7874
-  ipv6: true
-  enhanced-mode: redir-host
+  ipv6: false
+  enhanced-mode: fake-ip
   fake-ip-range: 198.18.0.1/16
   fake-ip-ttl: 10
   cache-algorithm: arc
