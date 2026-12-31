@@ -4,6 +4,8 @@ set -e
 cd /home/build/immortalwrt
 
 source shell/packages.sh
+# 固件大小固定 8G (2026-12-31 用户定; workflow 的 firmware_size 选项不再生效)
+ROOTFS_SIZE=8192
 echo "=============================="
 echo "软件包列表: $PACKAGES"
 echo "ROOTFS 大小: ${ROOTFS_SIZE}MB"
